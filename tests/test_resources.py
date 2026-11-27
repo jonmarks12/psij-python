@@ -90,7 +90,7 @@ def test_nodes(execparams: ExecutorTestParams) -> None:
 def _supported(ep: ExecutorTestParams) -> bool:
     if ep.executor == 'batch-test':
         return ep.launcher == 'batch-test'
-    if ep.executor in ['slurm', 'pbs', 'lsf']:
+    if ep.executor in ['slurm', 'pbs', 'lsf', 'sge']:
         return ep.launcher in ['mpirun', 'srun', 'ibrun']
 
     return False
