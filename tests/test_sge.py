@@ -173,3 +173,16 @@ def test_script_name_and_directory() -> None:
     assert '#$ -N "myjob"' in s
     assert '#$ -wd "/tmp/wd"' in s
     assert '#$ -cwd' not in s
+
+
+@pytest.mark.parametrize('name,expected', [
+    (None, '#$ -N "date"'),  # defaults to the executable, /bin/date
+    ('my job', '#$ -N "my_job"'),
+    ('a/b:c@d*e?f', '#$ -N "b_c_d_e_f"'),
+])
+def test_script_job_name_sanitized(name: Optional[str], expected: str) -> None:
+    job = _job()
+    assert job.spec is not None
+    job.spec.name = name
+    s = _script(_executor(), job)
+    assert expected in s

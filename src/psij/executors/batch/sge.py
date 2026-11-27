@@ -23,6 +23,19 @@ _QDEL_FAILURE_REGEX = re.compile(r'(does not exist)|(has already been deleted)',
 
 _PE_ENV_VAR = 'PSIJ_SGE_PE'
 
+# characters SGE does not allow in job names (see qsub(1), -N); whitespace is also replaced
+# since the name is rendered as a directive argument
+_INVALID_NAME_CHARS = re.compile(r'[/:@\\*?\s]')
+
+
+def _sanitize_job_name(name: Optional[str]) -> Optional[str]:
+    if not name:
+        return None
+    # the name defaults to the executable path, so use its last component
+    name = name.rstrip('/').rsplit('/', 1)[-1]
+    name = _INVALID_NAME_CHARS.sub('_', name)
+    return name or None
+
 
 class SGEExecutorConfig(BatchSchedulerExecutorConfig):
     """A configuration class for the Son of Grid Engine executor."""
@@ -126,6 +139,7 @@ class SGEJobExecutor(BatchSchedulerExecutor):
         pe = getattr(config, 'parallel_environment', None) or os.environ.get(_PE_ENV_VAR) or None
 
         sge: Dict[str, object] = {
+            'job_name': _sanitize_job_name(job.spec.name),
             'memory_resource': getattr(config, 'memory_resource', 'h_vmem'),
             'exclusive_resource': getattr(config, 'exclusive_resource', 'exclusive'),
         }

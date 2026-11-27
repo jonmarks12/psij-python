@@ -2,9 +2,9 @@
 
 #$ -S /bin/bash
 
-{{#job.spec.name}}
+{{#sge_res.job_name}}
 #$ -N "{{.}}"
-{{/job.spec.name}}
+{{/sge_res.job_name}}
 
 {{#job.spec.directory}}
 #$ -wd "{{.}}"
