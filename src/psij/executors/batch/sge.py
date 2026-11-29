@@ -97,12 +97,20 @@ class SGEJobExecutor(BatchSchedulerExecutor):
     require a parallel environment, which can be specified using
     :attr:`SGEExecutorConfig.parallel_environment` or the ``PSIJ_SGE_PE`` environment variable.
 
-    Renders all custom attributes of the form ``sge.<name>`` into the corresponding
+    Renders all custom attributes of the form `sge.<name>`` into the corresponding
     directive. For example, setting
     ``job.spec.attributes.custom_attributes['sge.P'] = 'myproject'`` results in a
-    ``#$ -P myproject`` directive being placed in the submit script. Setting the ``sge.pe``
-    custom attribute (e.g., to ``'mpi 8'``) overrides the automatically generated parallel
-    environment directive.
+    ``#$ -P myproject`` directive being placed in the submit script. The ``sge.pe`` custom
+    attribute is treated specially: it names the parallel environment to use for that job
+    (e.g., ``'orte'``), overriding the configured one, with the slot count still derived from
+    the job's resources.
+
+    Grid Engine has no direct way to request a number of nodes. The executor requests
+    ``process_count`` slots from the parallel environment, and the PE's ``allocation_rule``
+    (see ``qconf -sp <pe>``) decides how those slots are spread across hosts. For example,
+    ``$pe_slots`` places all slots on one host, and a fixed integer rule places exactly that
+    many slots on each host. ``node_count`` and ``processes_per_node`` are therefore only
+    honored if the chosen PE's allocation rule matches them.
     """
 
     def __init__(self, url: Optional[str] = None, config: Optional[SGEExecutorConfig] = None):
