@@ -172,6 +172,12 @@ class SGEJobExecutor(BatchSchedulerExecutor):
             if memory_kb:
                 # SGE memory requests are per slot
                 sge['memory_per_slot_kb'] = max(1, memory_kb // slots)
+            node_count = getattr(res, 'compute_node_count', None)
+            if node_count and node_count > 1:
+                logger.warning('Job %s: %s nodes requested, but SGE cannot enforce a node '
+                               'count; node placement is determined by the allocation rule '
+                               'of the parallel environment', job.id, node_count
+                              )
 
         if pe:
             sge['pe'] = pe
