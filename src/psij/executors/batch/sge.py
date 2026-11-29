@@ -97,7 +97,7 @@ class SGEJobExecutor(BatchSchedulerExecutor):
     require a parallel environment, which can be specified using
     :attr:`SGEExecutorConfig.parallel_environment` or the ``PSIJ_SGE_PE`` environment variable.
 
-    Renders all custom attributes of the form `sge.<name>`` into the corresponding
+    Renders all custom attributes of the form ``sge.<name>`` into the corresponding
     directive. For example, setting
     ``job.spec.attributes.custom_attributes['sge.P'] = 'myproject'`` results in a
     ``#$ -P myproject`` directive being placed in the submit script. The ``sge.pe`` custom
