@@ -176,8 +176,7 @@ class SGEJobExecutor(BatchSchedulerExecutor):
             if node_count and node_count > 1:
                 logger.warning('Job %s: %s nodes requested, but SGE cannot enforce a node '
                                'count; node placement is determined by the allocation rule '
-                               'of the parallel environment', job.id, node_count
-                              )
+                               'of the parallel environment', job.id, node_count)
 
         if pe:
             sge['pe'] = pe
