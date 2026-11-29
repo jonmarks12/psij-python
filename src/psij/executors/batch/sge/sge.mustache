@@ -27,6 +27,9 @@
     {{#memory_per_slot_kb}}
 #$ -l {{memory_resource}}={{.}}K
     {{/memory_per_slot_kb}}
+    {{#gpu_count}}
+#$ -l {{gpu_resource}}={{.}}
+    {{/gpu_count}}
 {{/sge_res}}
 
 {{#formatted_job_duration}}

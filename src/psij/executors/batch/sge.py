@@ -47,7 +47,9 @@ class SGEExecutorConfig(BatchSchedulerExecutorConfig):
                  keep_files: bool = False,
                  parallel_environment: Optional[str] = None,
                  memory_resource: str = 'h_vmem',
-                 exclusive_resource: str = 'exclusive'):
+                 exclusive_resource: str = 'exclusive',
+                 gpu_resource: Optional[str] = None,
+                 gpu_per_slot: bool = True):
         """
         Parameters
         ----------
@@ -74,6 +76,14 @@ class SGEExecutorConfig(BatchSchedulerExecutorConfig):
         exclusive_resource
             The name of the boolean resource used to request exclusive node access. Defaults to
             ``exclusive``.
+        gpu_resource
+            The name of the consumable resource used to request GPUs (e.g., ``gpu`` or
+            ``ngpus``). GPU resource names are site-specific, so this has no default; if it is
+            not set, GPU requests are not passed to the scheduler and a warning is logged.
+        gpu_per_slot
+            Whether the GPU resource is consumed per slot (``YES`` in the consumable column of
+            ``qconf -sc``, the Grid Engine default) or per job (``JOB``). If per slot, the
+            executor divides the job's total GPU count by the number of slots, rounding up.
         """
         super().__init__(launcher_log_file, work_directory, queue_polling_interval,
                          initial_queue_polling_delay, queue_polling_error_threshold, keep_files)
@@ -82,6 +92,8 @@ class SGEExecutorConfig(BatchSchedulerExecutorConfig):
         self.parallel_environment = parallel_environment
         self.memory_resource = memory_resource
         self.exclusive_resource = exclusive_resource
+        self.gpu_resource = gpu_resource
+        self.gpu_per_slot = gpu_per_slot
 
 
 class SGEJobExecutor(BatchSchedulerExecutor):
@@ -105,8 +117,12 @@ class SGEJobExecutor(BatchSchedulerExecutor):
     (e.g., ``'orte'``), overriding the configured one, with the slot count still derived from
     the job's resources.
 
-    Grid Engine has no direct way to request a number of nodes. The executor requests
-    ``process_count`` slots from the parallel environment, and the PE's ``allocation_rule``
+    Slots correspond to CPU cores, so the executor requests
+    ``process_count * cpu_cores_per_process`` slots. Memory is requested per slot, using
+    :attr:`SGEExecutorConfig.memory_resource`. GPUs are requested only if
+    :attr:`SGEExecutorConfig.gpu_resource` is set, since GPU resource names vary between sites.
+
+    Grid Engine has no direct way to request a number of nodes. The PE's ``allocation_rule``
     (see ``qconf -sp <pe>``) decides how those slots are spread across hosts. For example,
     ``$pe_slots`` places all slots on one host, and a fixed integer rule places exactly that
     many slots on each host. ``node_count`` and ``processes_per_node`` are therefore only
@@ -165,14 +181,20 @@ class SGEJobExecutor(BatchSchedulerExecutor):
         res = job.spec.resources
         slots = 1
         if res is not None:
-            slots = getattr(res, 'computed_process_count', None) or 1
+            processes = getattr(res, 'computed_process_count', None) or 1
+            # SGE slots are cores, so each process needs cpu_cores_per_process slots
+            cores_per_process = getattr(res, 'cpu_cores_per_process', None) or 1
+            slots = processes * cores_per_process
             if getattr(res, 'exclusive_node_use', False):
                 sge['exclusive'] = True
             memory_kb = getattr(res, 'memory_kb', None)
             if memory_kb:
                 # SGE memory requests are per slot
                 sge['memory_per_slot_kb'] = max(1, memory_kb // slots)
-            node_count = getattr(res, 'compute_node_count', None)
+            gpus_per_process = getattr(res, 'gpu_cores_per_process', None)
+            if gpus_per_process:
+                self._add_gpu_request(job, sge, processes * gpus_per_process, slots)
+            node_count = getattr(res, 'computed_node_count', None)
             if node_count and node_count > 1:
                 logger.warning('Job %s: %s nodes requested, but SGE cannot enforce a node '
                                'count; node placement is determined by the allocation rule '
@@ -189,6 +211,26 @@ class SGEJobExecutor(BatchSchedulerExecutor):
         # not named 'sge', which would clash with the sge.* custom attributes in the template
         ctx['sge_res'] = sge
         return ctx
+
+    def _add_gpu_request(self, job: Job, sge: Dict[str, object], total_gpus: int,
+                         slots: int) -> None:
+        gpu_resource = getattr(self.config, 'gpu_resource', None)
+        if not gpu_resource:
+            logger.warning('Job %s: %s GPUs requested, but no SGE GPU resource is configured; '
+                           'set SGEExecutorConfig.gpu_resource (e.g., to "gpu")',
+                           job.id, total_gpus)
+            return
+        if getattr(self.config, 'gpu_per_slot', True):
+            # consumables are multiplied by the slot count, so request a per-slot share
+            count = -(-total_gpus // slots)
+            if count * slots != total_gpus:
+                logger.warning('Job %s: %s GPUs cannot be divided evenly over %s slots; '
+                               'requesting %s per slot (%s total)', job.id, total_gpus, slots,
+                               count, count * slots)
+        else:
+            count = total_gpus
+        sge['gpu_resource'] = gpu_resource
+        sge['gpu_count'] = count
 
     def get_submit_command(self, job: Job, submit_file_path: Path) -> List[str]:
         """See :meth:`~.BatchSchedulerExecutor.get_submit_command`."""

@@ -1,6 +1,6 @@
 from datetime import timedelta
 from io import StringIO
-from typing import Dict, Optional, cast
+from typing import Any, Dict, Optional, cast
 
 import pytest
 
@@ -51,8 +51,9 @@ _QSTAT_XML = """<?xml version='1.0'?>
 """
 
 
-def _executor(pe: Optional[str] = None) -> SGEJobExecutor:
-    ex = JobExecutor.get_instance('sge', config=SGEExecutorConfig(parallel_environment=pe))
+def _executor(pe: Optional[str] = None, **kwargs: Any) -> SGEJobExecutor:
+    config = SGEExecutorConfig(parallel_environment=pe, **kwargs)
+    ex = JobExecutor.get_instance('sge', config=config)
     # the plugin system loads its own copy of the executor module, so isinstance() against
     # the class imported here would fail
     assert type(ex).__name__ == 'SGEJobExecutor'
@@ -186,3 +187,50 @@ def test_script_job_name_sanitized(name: Optional[str], expected: str) -> None:
     job.spec.name = name
     s = _script(_executor(), job)
     assert expected in s
+
+
+def test_script_cpu_cores_per_process() -> None:
+    # 2 processes x 4 cores -> 8 slots; 8 GiB over 8 slots -> 1 GiB per slot
+    res = ResourceSpecV1(process_count=2, cpu_cores_per_process=4,
+                         memory=8 * 1024 * 1024 * 1024)
+    s = _script(_executor('smp'), _job(res))
+    assert '#$ -pe smp 8' in s
+    assert '#$ -l h_vmem=1048576K' in s
+
+
+def test_script_threaded_single_process() -> None:
+    s = _script(_executor('smp'), _job(ResourceSpecV1(process_count=1, cpu_cores_per_process=5)))
+    assert '#$ -pe smp 5' in s
+
+
+def test_script_gpus_per_slot() -> None:
+    # 2 processes x 2 GPUs = 4 GPUs over 4 slots (2 x 2 cores) -> 1 per slot
+    res = ResourceSpecV1(process_count=2, cpu_cores_per_process=2, gpu_cores_per_process=2)
+    s = _script(_executor('smp', gpu_resource='ngpus'), _job(res))
+    assert '#$ -l ngpus=1' in s
+
+
+def test_script_gpus_per_slot_rounds_up() -> None:
+    # 1 GPU over 4 slots -> rounded up to 1 per slot
+    res = ResourceSpecV1(process_count=1, cpu_cores_per_process=4, gpu_cores_per_process=1)
+    s = _script(_executor('smp', gpu_resource='ngpus'), _job(res))
+    assert '#$ -l ngpus=1' in s
+
+
+def test_script_gpus_per_job() -> None:
+    res = ResourceSpecV1(process_count=2, cpu_cores_per_process=4, gpu_cores_per_process=2)
+    s = _script(_executor('smp', gpu_resource='gpu', gpu_per_slot=False), _job(res))
+    assert '#$ -l gpu=4' in s
+
+
+def test_script_gpus_without_resource_name(caplog: pytest.LogCaptureFixture) -> None:
+    res = ResourceSpecV1(process_count=1, gpu_cores_per_process=1)
+    s = _script(_executor('smp'), _job(res))
+    directives = [line for line in s.splitlines() if line.startswith('#$ -l')]
+    assert not any('gpu' in line for line in directives)
+    assert 'no SGE GPU resource is configured' in caplog.text
+
+
+def test_node_count_warning(caplog: pytest.LogCaptureFixture) -> None:
+    _script(_executor('mpi'), _job(ResourceSpecV1(node_count=2, processes_per_node=2)))
+    assert 'SGE cannot enforce a node count' in caplog.text
