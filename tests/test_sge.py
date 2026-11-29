@@ -206,20 +206,20 @@ def test_script_threaded_single_process() -> None:
 def test_script_gpus_per_slot() -> None:
     # 2 processes x 2 GPUs = 4 GPUs over 4 slots (2 x 2 cores) -> 1 per slot
     res = ResourceSpecV1(process_count=2, cpu_cores_per_process=2, gpu_cores_per_process=2)
-    s = _script(_executor('smp', gpu_resource='ngpus'), _job(res))
+    s = _script(_executor('smp', gpu_resource='ngpus', gpu_per_slot=True), _job(res))
     assert '#$ -l ngpus=1' in s
 
 
 def test_script_gpus_per_slot_rounds_up() -> None:
     # 1 GPU over 4 slots -> rounded up to 1 per slot
     res = ResourceSpecV1(process_count=1, cpu_cores_per_process=4, gpu_cores_per_process=1)
-    s = _script(_executor('smp', gpu_resource='ngpus'), _job(res))
+    s = _script(_executor('smp', gpu_resource='ngpus', gpu_per_slot=True), _job(res))
     assert '#$ -l ngpus=1' in s
 
 
 def test_script_gpus_per_job() -> None:
     res = ResourceSpecV1(process_count=2, cpu_cores_per_process=4, gpu_cores_per_process=2)
-    s = _script(_executor('smp', gpu_resource='gpu', gpu_per_slot=False), _job(res))
+    s = _script(_executor('smp', gpu_resource='gpu'), _job(res))
     assert '#$ -l gpu=4' in s
 
 

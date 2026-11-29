@@ -49,7 +49,7 @@ class SGEExecutorConfig(BatchSchedulerExecutorConfig):
                  memory_resource: str = 'h_vmem',
                  exclusive_resource: str = 'exclusive',
                  gpu_resource: Optional[str] = None,
-                 gpu_per_slot: bool = True):
+                 gpu_per_slot: bool = False):
         """
         Parameters
         ----------
@@ -82,8 +82,10 @@ class SGEExecutorConfig(BatchSchedulerExecutorConfig):
             not set, GPU requests are not passed to the scheduler and a warning is logged.
         gpu_per_slot
             Whether the GPU resource is consumed per slot (``YES`` in the consumable column of
-            ``qconf -sc``, the Grid Engine default) or per job (``JOB``). If per slot, the
-            executor divides the job's total GPU count by the number of slots, rounding up.
+            ``qconf -sc``) or per job (``JOB``, the default here). If per slot, the executor
+            divides the job's total GPU count by the number of slots, rounding up. The default
+            is per job because getting it wrong that way over-requests GPUs, which fails
+            visibly, whereas wrongly assuming per slot under-requests them silently.
         """
         super().__init__(launcher_log_file, work_directory, queue_polling_interval,
                          initial_queue_polling_delay, queue_polling_error_threshold, keep_files)
@@ -220,7 +222,7 @@ class SGEJobExecutor(BatchSchedulerExecutor):
                            'set SGEExecutorConfig.gpu_resource (e.g., to "gpu")',
                            job.id, total_gpus)
             return
-        if getattr(self.config, 'gpu_per_slot', True):
+        if getattr(self.config, 'gpu_per_slot', False):
             # consumables are multiplied by the slot count, so request a per-slot share
             count = -(-total_gpus // slots)
             if count * slots != total_gpus:
