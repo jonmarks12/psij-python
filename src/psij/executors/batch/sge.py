@@ -54,17 +54,17 @@ class SGEExecutorConfig(BatchSchedulerExecutorConfig):
         Parameters
         ----------
         launcher_log_file
-            See :class:`~psij.executors.batch.BatchSchedulerExecutorConfig`.
+            See :class:`.BatchSchedulerExecutorConfig`.
         work_directory
-            See :class:`~psij.executors.batch.BatchSchedulerExecutorConfig`.
+            See :class:`.BatchSchedulerExecutorConfig`.
         queue_polling_interval
-            See :class:`~psij.executors.batch.BatchSchedulerExecutorConfig`.
+            See :class:`.BatchSchedulerExecutorConfig`.
         initial_queue_polling_delay
-            See :class:`~psij.executors.batch.BatchSchedulerExecutorConfig`.
+            See :class:`.BatchSchedulerExecutorConfig`.
         queue_polling_error_threshold
-            See :class:`~psij.executors.batch.BatchSchedulerExecutorConfig`.
+            See :class:`.BatchSchedulerExecutorConfig`.
         keep_files
-            See :class:`~psij.executors.batch.BatchSchedulerExecutorConfig`.
+            See :class:`.BatchSchedulerExecutorConfig`.
         parallel_environment
             The name of the Grid Engine parallel environment used to request multiple slots
             (i.e., ``#$ -pe <parallel_environment> <slots>``). Parallel environment names are
@@ -109,7 +109,8 @@ class SGEJobExecutor(BatchSchedulerExecutor):
 
     Creates a batch script with ``#$`` directives when submitting a job. Multi-slot jobs
     require a parallel environment, which can be specified using
-    :attr:`SGEExecutorConfig.parallel_environment` or the ``PSIJ_SGE_PE`` environment variable.
+    the ``parallel_environment`` argument of :class:`SGEExecutorConfig` or the ``PSIJ_SGE_PE``
+    environment variable.
 
     Renders all custom attributes of the form ``sge.<name>`` into the corresponding
     directive. For example, setting
@@ -120,9 +121,9 @@ class SGEJobExecutor(BatchSchedulerExecutor):
     the job's resources.
 
     Slots correspond to CPU cores, so the executor requests
-    ``process_count * cpu_cores_per_process`` slots. Memory is requested per slot, using
-    :attr:`SGEExecutorConfig.memory_resource`. GPUs are requested only if
-    :attr:`SGEExecutorConfig.gpu_resource` is set, since GPU resource names vary between sites.
+    ``process_count * cpu_cores_per_process`` slots. Memory is requested per slot, using the
+    ``memory_resource`` configured in :class:`SGEExecutorConfig`. GPUs are requested only if
+    ``gpu_resource`` is configured, since GPU resource names vary between sites.
 
     Grid Engine has no direct way to request a number of nodes. The PE's ``allocation_rule``
     (see ``qconf -sp <pe>``) decides how those slots are spread across hosts. For example,
